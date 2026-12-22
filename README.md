@@ -2,6 +2,8 @@
 
 A real-time project and task collaboration application built with React, Express, PostgreSQL, and Socket.IO.
 
+The frontend uses Tailwind CSS, shadcn/ui-compatible local components, and `lucide-react` icons. shadcn/ui components are included in the app source and bundled with Vite; there is no shadcn CDN runtime.
+
 ## Features
 
 - Project and task management

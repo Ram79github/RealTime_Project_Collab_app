@@ -94,7 +94,17 @@ export const toUiTask = (task, userId) => ({
   due: task.due_date
     ? new Date(`${String(task.due_date).slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" })
     : "—",
-  assignees: task.assignee_id && String(task.assignee_id) === String(userId) ? [0] : [],
+  assignees: task.assignee_id ? [{
+    id: task.assignee_id,
+    name: task.assignee_name || task.full_name || "Team member",
+    initials: (task.assignee_name || task.full_name || "TM")
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase(),
+    color: "lilac",
+  }] : [],
   assignedToCurrentUser: Boolean(task.assignee_id && String(task.assignee_id) === String(userId)),
   comments: Number(task.comment_count || 0),
   checklist: "",
@@ -108,17 +118,32 @@ export const api = {
   register: (credentials) => request("/auth/register", { method: "POST", body: credentials }),
   projects: {
     list: () => request("/projects"),
+    get: (projectId) => request(`/projects/${encodeURIComponent(projectId)}`),
     create: (project) => request("/projects", { method: "POST", body: project }),
+    update: (projectId, changes) => request(`/projects/${encodeURIComponent(projectId)}`, {
+      method: "PUT",
+      body: changes,
+    }),
+    delete: (projectId) => request(`/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" }),
     members: (projectId) => request(`/projects/${encodeURIComponent(projectId)}/members`),
     addMember: (projectId, member) => request(`/projects/${encodeURIComponent(projectId)}/members`, {
       method: "POST",
       body: member,
     }),
+    updateMemberRole: (projectId, memberId, role) => request(
+      `/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "PATCH", body: { role } },
+    ),
+    removeMember: (projectId, memberId) => request(
+      `/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "DELETE" },
+    ),
   },
   tasks: {
     list: (projectId) => request(`/tasks/project/${encodeURIComponent(projectId)}`),
     create: (task) => request("/tasks", { method: "POST", body: task }),
     update: (taskId, changes) => request(`/tasks/${encodeURIComponent(taskId)}`, { method: "PUT", body: changes }),
+    delete: (taskId) => request(`/tasks/${encodeURIComponent(taskId)}`, { method: "DELETE" }),
   },
   comments: {
     list: (taskId) => request(`/tasks/${encodeURIComponent(taskId)}/comments`),
@@ -126,12 +151,20 @@ export const api = {
       method: "POST",
       body: { content },
     }),
+    update: (taskId, commentId, content) => request(
+      `/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: "PUT", body: { content } },
+    ),
+    delete: (taskId, commentId) => request(
+      `/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}`,
+      { method: "DELETE" },
+    ),
   },
   profile: {
     get: () => request("/users/me"),
-    update: (fullName) => request("/users/me", {
+    update: (fullName, bio) => request("/users/me", {
       method: "PUT",
-      body: { full_name: fullName },
+      body: { full_name: fullName, bio },
     }),
     uploadAvatar: (file) => {
       const body = new FormData();
@@ -140,6 +173,8 @@ export const api = {
     },
   },
   notifications: {
+    list: () => request("/notifications"),
     unreadCount: () => request("/notifications/unread-count"),
+    markAllRead: () => request("/notifications/read-all", { method: "PATCH" }),
   },
 };

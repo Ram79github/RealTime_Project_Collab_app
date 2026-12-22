@@ -7,7 +7,7 @@ export const createComment = async (taskId, userId, content) => {
      RETURNING *`,
     [taskId, userId, content]
   );
-  return result.rows[0];
+  return getCommentById(result.rows[0].id);
 };
 // get all comments for a specific task, including user profile information by joining with the user_profiles table 
 export const getCommentsByTask = async (taskId) => {
@@ -24,7 +24,13 @@ export const getCommentsByTask = async (taskId) => {
 };
 
 export const getCommentById = async (id) => {
-  const result = await query(`SELECT * FROM comments WHERE id = $1`, [id]);
+  const result = await query(
+    `SELECT c.*, p.full_name, p.avatar_url
+     FROM comments c
+     LEFT JOIN user_profiles p ON c.user_id = p.user_id
+     WHERE c.id = $1`,
+    [id],
+  );
   return result.rows[0];
 };
 
@@ -33,10 +39,10 @@ export const updateComment = async (id, content, userId) => {
     `UPDATE comments 
      SET content = $1
      WHERE id = $2 AND user_id = $3
-     RETURNING *`,
+     RETURNING id`,
     [content, id, userId]
   );
-  return result.rows[0];
+  return result.rows[0] ? getCommentById(result.rows[0].id) : null;
 };
 
 export const deleteComment = async (id, userId) => {

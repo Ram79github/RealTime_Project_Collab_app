@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { Check, LogOut } from "lucide-react";
 import { api, clearSession, getToken, setSession, socketUrl, toApiStatus, toUiProject, toUiTask } from "./lib/api.js";
@@ -15,6 +15,33 @@ import Topbar from "./components/layout/Topbar.jsx";
 import TaskDrawer from "./components/task/TaskDrawer.jsx";
 import ActionModals from "./components/project/ActionModals.jsx";
 
+const toUiMember = (member) => {
+  const person = member.user || {};
+  const personProfile = person.profile || {};
+  const name = member.full_name || personProfile.fullName || personProfile.full_name || person.full_name || member.email || "Team member";
+  return {
+    id: member.user_id || person.id || member.id,
+    memberId: member.id,
+    name,
+    email: member.email || person.email || "",
+    initials: name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+    avatarUrl: member.avatar_url || personProfile.avatarUrl || personProfile.avatar_url || "",
+    color: "lilac",
+    role: member.role,
+  };
+};
+
+const toWorkspaceTask = (record, userId, members = [], previous) => {
+  const task = toUiTask({
+    ...record,
+    comment_count: record.comment_count ?? previous?.comments ?? 0,
+  }, userId);
+  const assignedMember = members.find((member) => String(member.id) === String(record.assignee_id));
+  const previousAssignee = previous?.assignees?.find((member) => String(member.id) === String(record.assignee_id));
+  if (assignedMember || previousAssignee) task.assignees = [assignedMember || previousAssignee];
+  return task;
+};
+
 function App() {
   const [page, setPage] = useState("Overview");
   const [activeProject, setActiveProject] = useState("");
@@ -29,6 +56,7 @@ function App() {
   const [menu, setMenu] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [comments, setComments] = useState({});
+  const commentCountEvents = useRef(new Set());
   const [commentText, setCommentText] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
   const [token, setToken] = useState(() => getToken());
@@ -78,28 +106,23 @@ function App() {
         if (!active) return;
         const nextProjects = projectRows.map((item, index) => ({
           ...toUiProject(item, index),
-          members: memberGroups[index].map((member) => {
-            const name = member.full_name || member.email;
-            return {
-              id: member.user_id,
-              name,
-              initials: name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
-              color: "lilac",
-            };
-          }),
+          members: memberGroups[index].map(toUiMember),
         }));
         setProjects(nextProjects);
         setActiveProject((current) => nextProjects.some((item) => item.id === current) ? current : (nextProjects[0]?.id || ""));
 
         const taskGroups = await Promise.all(projectRows.map((item) => api.tasks.list(item.id)));
         if (!active) return;
-        setTasks(taskGroups.flat().map((item) => toUiTask(item, profileRecord.id)));
+        setTasks(taskGroups.flatMap((group, index) => group.map((item) =>
+          toWorkspaceTask(item, profileRecord.id, nextProjects[index]?.members),
+        )));
         const nextUser = { ...user, ...profileRecord };
         setUser(nextUser);
         setProfile({
           name: profileRecord.full_name || "Team member",
           email: profileRecord.email || "",
           role: "Member",
+          bio: profileRecord.bio || "",
         });
         setProfileImage(profileRecord.avatar_url || "");
       } catch (error) {
@@ -124,10 +147,16 @@ function App() {
   useEffect(() => {
     if (!authenticated || !token || !activeProject) return undefined;
     const socket = io(socketUrl, { auth: { token } });
+    const projectMembers = projects.find((item) => item.id === activeProject)?.members || [];
     const upsertTask = (record) => {
-      const task = toUiTask(record, user?.id);
-      setTasks((current) => [...current.filter((item) => item.id !== task.id), task]);
-      setSelectedTask((current) => current?.id === task.id ? task : current);
+      setTasks((current) => {
+        const previous = current.find((item) => item.id === record.id);
+        const updated = toWorkspaceTask(record, user?.id, projectMembers, previous);
+        return [...current.filter((item) => item.id !== updated.id), updated];
+      });
+      setSelectedTask((current) => current?.id === record.id
+        ? toWorkspaceTask(record, user?.id, projectMembers, current)
+        : current);
     };
 
     socket.on("connect", () => socket.emit("join_project", activeProject));
@@ -138,12 +167,62 @@ function App() {
       setSelectedTask((current) => current?.id === record.id ? null : current);
     });
     socket.on("comment_added", (comment) => {
+      const eventKey = `add:${comment.id}`;
+      if (!commentCountEvents.current.has(eventKey)) {
+        commentCountEvents.current.add(eventKey);
+        setTasks((current) => current.map((task) => task.id === comment.task_id
+          ? { ...task, comments: task.comments + 1 }
+          : task));
+        setSelectedTask((current) => current?.id === comment.task_id
+          ? { ...current, comments: current.comments + 1 }
+          : current);
+      }
       setComments((current) => {
         const taskComments = current[comment.task_id] || [];
         return taskComments.some((item) => item.id === comment.id)
           ? current
           : { ...current, [comment.task_id]: [...taskComments, comment] };
       });
+    });
+    socket.on("comment_updated", (comment) => {
+      setComments((current) => ({
+        ...current,
+        [comment.task_id]: (current[comment.task_id] || []).map((item) => item.id === comment.id ? comment : item),
+      }));
+    });
+    socket.on("comment_deleted", (comment) => {
+      const eventKey = `delete:${comment.id}`;
+      if (!commentCountEvents.current.has(eventKey)) {
+        commentCountEvents.current.add(eventKey);
+        setTasks((current) => current.map((task) => task.id === comment.task_id
+          ? { ...task, comments: Math.max(0, task.comments - 1) }
+          : task));
+        setSelectedTask((current) => current?.id === comment.task_id
+          ? { ...current, comments: Math.max(0, current.comments - 1) }
+          : current);
+      }
+      setComments((current) => ({
+        ...current,
+        [comment.task_id]: (current[comment.task_id] || []).filter((item) => item.id !== comment.id),
+      }));
+    });
+    socket.on("member_added", (member) => {
+      const nextMember = toUiMember(member);
+      setProjects((current) => current.map((item) => item.id === activeProject
+        ? { ...item, members: [...item.members.filter((entry) => entry.id !== nextMember.id), nextMember] }
+        : item));
+    });
+    socket.on("member_updated", (member) => {
+      const nextMember = toUiMember(member);
+      setProjects((current) => current.map((item) => item.id === activeProject
+        ? { ...item, members: item.members.map((entry) => entry.memberId === nextMember.memberId ? nextMember : entry) }
+        : item));
+    });
+    socket.on("member_removed", (member) => {
+      const removedId = member.user_id || member.user?.id;
+      setProjects((current) => current.map((item) => item.id === activeProject
+        ? { ...item, members: item.members.filter((entry) => entry.id !== removedId && entry.memberId !== member.id) }
+        : item));
     });
     socket.on("notification_created", () => setUnreadCount((count) => count + 1));
     socket.on("notifications_read_all", () => setUnreadCount(0));
@@ -152,7 +231,7 @@ function App() {
       socket.emit("leave_project", activeProject);
       socket.disconnect();
     };
-  }, [authenticated, token, activeProject, user?.id]);
+  }, [authenticated, token, activeProject, user?.id, projects]);
 
   const handleAuthenticated = (session) => {
     setSession(session);
@@ -174,6 +253,7 @@ function App() {
     setProjects([]);
     setTasks([]);
     setComments({});
+    commentCountEvents.current.clear();
     setUnreadCount(0);
     setSelectedTask(null);
     setAuthenticated(false);
@@ -195,6 +275,21 @@ function App() {
     return matchesSearch && matchesFilter;
   }), [tasks, search, filter]);
   const projectTasks = filteredTasks.filter((task) => task.projectId === activeProject);
+  const myTasksCount = tasks.filter((task) => task.assignedToCurrentUser && task.status !== "Done").length;
+  const teamMemberCount = new Set(projects.flatMap((item) => item.members.map((member) => member.id))).size;
+  const firstName = profile.name?.trim().split(/\s+/)[0] || "there";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).toUpperCase();
+  const canManageProject = project.members.some((member) =>
+    String(member.id) === String(user?.id) && ["owner", "admin"].includes(member.role),
+  ) || String(project.owner_id) === String(user?.id);
+  const canDeleteProject = String(project.owner_id) === String(user?.id);
   const showNotifications = async () => {
     try {
       const { count } = await api.notifications.unreadCount();
@@ -211,12 +306,44 @@ function App() {
 
   const moveTask = async (id, status) => {
     try {
-      const record = await api.tasks.update(id, { status: toApiStatus(status) });
-      const updated = toUiTask(record, user?.id);
-      setTasks((current) => current.map((task) => task.id === id ? updated : task));
-      setSelectedTask((current) => current?.id === id ? updated : current);
+      await updateTask(id, { status });
+    } catch {
+      // updateTask already reports the request failure.
+    }
+  };
+
+  const updateTask = async (id, changes) => {
+    const apiChanges = { ...changes };
+    if (apiChanges.status) apiChanges.status = toApiStatus(apiChanges.status);
+    if (apiChanges.priority) apiChanges.priority = apiChanges.priority.toLowerCase();
+    try {
+      const record = await api.tasks.update(id, apiChanges);
+      const previous = tasks.find((task) => task.id === id);
+      const updated = toWorkspaceTask(record, user?.id, project.members, previous);
+      setTasks((current) => {
+        return current.map((task) => task.id === id
+          ? toWorkspaceTask(record, user?.id, project.members, task)
+          : task);
+      });
+      setSelectedTask((current) => current?.id === id
+        ? toWorkspaceTask(record, user?.id, project.members, current)
+        : current);
+      return updated;
     } catch (error) {
       notify(`Unable to update task: ${error.message}`);
+      throw error;
+    }
+  };
+
+  const deleteTask = async (task) => {
+    if (!window.confirm(`Delete "${task.title}"? This cannot be undone.`)) return;
+    try {
+      await api.tasks.delete(task.id);
+      setTasks((current) => current.filter((item) => item.id !== task.id));
+      setSelectedTask(null);
+      notify("Task deleted");
+    } catch (error) {
+      notify(`Unable to delete task: ${error.message}`);
     }
   };
 
@@ -237,8 +364,9 @@ function App() {
         status: toApiStatus(form.get("status")?.toString() || "To do"),
         priority: (form.get("priority")?.toString() || "Medium").toLowerCase(),
         due_date: form.get("due")?.toString() || null,
+        assignee_id: form.get("assignee_id")?.toString() || null,
       });
-      const task = toUiTask(record, user?.id);
+      const task = toWorkspaceTask(record, user?.id, project.members);
       setTasks((current) => [task, ...current]);
       setModal(null);
       notify("Task added to your board");
@@ -279,6 +407,41 @@ function App() {
     }
   };
 
+  const updateProject = async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      const record = await api.projects.update(activeProject, {
+        name: form.get("name")?.toString().trim(),
+        description: form.get("description")?.toString() || "",
+        status: form.get("status")?.toString(),
+      });
+      setProjects((current) => current.map((item, index) => item.id === activeProject
+        ? { ...item, ...toUiProject(record, index), members: item.members }
+        : item));
+      setModal(null);
+      notify("Project updated");
+    } catch (error) {
+      notify(`Unable to update project: ${error.message}`);
+    }
+  };
+
+  const deleteProject = async () => {
+    if (!window.confirm(`Delete "${project.name}" and all of its tasks? This cannot be undone.`)) return;
+    try {
+      await api.projects.delete(activeProject);
+      const remainingProjects = projects.filter((item) => item.id !== activeProject);
+      setProjects(remainingProjects);
+      setTasks((current) => current.filter((task) => task.projectId !== activeProject));
+      setActiveProject(remainingProjects[0]?.id || "");
+      setPage("Overview");
+      setModal(null);
+      notify("Project deleted");
+    } catch (error) {
+      notify(`Unable to delete project: ${error.message}`);
+    }
+  };
+
   const inviteMember = async (event) => {
     event.preventDefault();
     if (!activeProject) {
@@ -294,15 +457,7 @@ function App() {
       const members = await api.projects.members(activeProject);
       setProjects((current) => current.map((item) => item.id === activeProject ? {
         ...item,
-        members: members.map((member) => {
-          const name = member.full_name || member.email;
-          return {
-            id: member.user_id,
-            name,
-            initials: name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
-            color: "lilac",
-          };
-        }),
+        members: members.map(toUiMember),
       } : item));
       setModal(null);
       notify("Project member added");
@@ -311,8 +466,33 @@ function App() {
     }
   };
 
+  const updateMemberRole = async (member, role) => {
+    try {
+      await api.projects.updateMemberRole(activeProject, member.memberId, role);
+      setProjects((current) => current.map((item) => item.id === activeProject
+        ? { ...item, members: item.members.map((entry) => entry.memberId === member.memberId ? { ...entry, role } : entry) }
+        : item));
+      notify("Member role updated");
+    } catch (error) {
+      notify(`Unable to update member role: ${error.message}`);
+    }
+  };
+
+  const removeMember = async (member) => {
+    if (!window.confirm(`Remove ${member.name} from this project?`)) return;
+    try {
+      await api.projects.removeMember(activeProject, member.memberId);
+      setProjects((current) => current.map((item) => item.id === activeProject
+        ? { ...item, members: item.members.filter((entry) => entry.memberId !== member.memberId) }
+        : item));
+      notify("Project member removed");
+    } catch (error) {
+      notify(`Unable to remove member: ${error.message}`);
+    }
+  };
+
   const saveProfile = async (nextProfile) => {
-    const record = await api.profile.update(nextProfile.name.trim());
+    const record = await api.profile.update(nextProfile.name.trim(), nextProfile.bio || "");
     const nextUser = { ...user, full_name: record.full_name };
     setUser(nextUser);
     setSession({ token, user: nextUser });
@@ -351,33 +531,75 @@ function App() {
           ? current
           : { ...current, [selectedTask.id]: [...items, comment] };
       });
-      setTasks((current) => current.map((task) => task.id === selectedTask.id
-        ? { ...task, comments: task.comments + 1 }
-        : task));
-      setSelectedTask((current) => current ? { ...current, comments: current.comments + 1 } : current);
+      const eventKey = `add:${comment.id}`;
+      if (!commentCountEvents.current.has(eventKey)) {
+        commentCountEvents.current.add(eventKey);
+        setTasks((current) => current.map((task) => task.id === selectedTask.id
+          ? { ...task, comments: task.comments + 1 }
+          : task));
+        setSelectedTask((current) => current?.id === selectedTask.id
+          ? { ...current, comments: current.comments + 1 }
+          : current);
+      }
       setCommentText("");
     } catch (error) {
       notify(`Unable to send comment: ${error.message}`);
     }
   };
 
+  const updateComment = async (comment, content) => {
+    try {
+      const updated = await api.comments.update(comment.task_id, comment.id, content);
+      setComments((current) => ({
+        ...current,
+        [comment.task_id]: (current[comment.task_id] || []).map((item) => item.id === updated.id ? updated : item),
+      }));
+    } catch (error) {
+      notify(`Unable to update comment: ${error.message}`);
+      throw error;
+    }
+  };
+
+  const deleteComment = async (comment) => {
+    if (!window.confirm("Delete this comment?")) return;
+    try {
+      await api.comments.delete(comment.task_id, comment.id);
+      setComments((current) => ({
+        ...current,
+        [comment.task_id]: (current[comment.task_id] || []).filter((item) => item.id !== comment.id),
+      }));
+      const eventKey = `delete:${comment.id}`;
+      if (!commentCountEvents.current.has(eventKey)) {
+        commentCountEvents.current.add(eventKey);
+        setTasks((current) => current.map((task) => task.id === comment.task_id
+          ? { ...task, comments: Math.max(0, task.comments - 1) }
+          : task));
+        setSelectedTask((current) => current?.id === comment.task_id
+          ? { ...current, comments: Math.max(0, current.comments - 1) }
+          : current);
+      }
+    } catch (error) {
+      notify(`Unable to delete comment: ${error.message}`);
+    }
+  };
+
   return (
     <div className="app-shell">
-      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} menu={menu} setMenu={setMenu} notify={notify} setModal={setModal} page={page} setPage={setPage} projects={projectsWithStats} activeProject={activeProject} openBoard={openBoard} profile={profile} onSignOut={signOut} />
+      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} menu={menu} setMenu={setMenu} notify={notify} setModal={setModal} page={page} setPage={setPage} projects={projectsWithStats} activeProject={activeProject} openBoard={openBoard} profile={profile} profileImage={profileImage} myTasksCount={myTasksCount} onSignOut={signOut} />
 
       <main className="main-area">
-        <Topbar page={page} project={project} search={search} setSearch={setSearch} unreadCount={unreadCount} onNotificationsClick={showNotifications} menu={menu} setMenu={setMenu} setMobileOpen={setMobileOpen} />
+        <Topbar page={page} project={project} search={search} setSearch={setSearch} setPage={setPage} unreadCount={unreadCount} onNotificationsClick={showNotifications} menu={menu} setMenu={setMenu} setMobileOpen={setMobileOpen} profile={profile} profileImage={profileImage} />
 
-        {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} />}
-        {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={() => setModal("task")} onSelectTask={openTask} onMoveTask={moveTask} />}
+        {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} firstName={firstName} greeting={greeting} today={today} teamMemberCount={teamMemberCount} />}
+        {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={() => setModal("task")} onSelectTask={openTask} onMoveTask={moveTask} onShare={() => setModal("invite")} onEditProject={() => setModal("edit-project")} canManageProject={canManageProject} />}
         {page === "My tasks" && <MyTasks tasks={filteredTasks.filter((task) => task.assignedToCurrentUser)} onSelectTask={openTask} onOpenBoard={openBoard} />}
         {page === "Activity" && <ActivityPage activity={activity} tasks={tasks} onSelectTask={openTask} />}
         {page === "Search" && <SearchPage tasks={filteredTasks} projects={projectsWithStats} query={search} onSelectTask={openTask} onOpenBoard={openBoard} />}
         {page === "Profile" && <ProfilePage profile={profile} onSaveProfile={saveProfile} profileImage={profileImage} onUploadAvatar={uploadAvatar} />}
       </main>
 
-      <TaskDrawer selectedTask={selectedTask} close={() => setSelectedTask(null)} setSelectedTask={setSelectedTask} comments={comments} commentText={commentText} setCommentText={setCommentText} addComment={addComment} moveTask={moveTask} notify={notify} />
-      <ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} onInvite={inviteMember} notify={notify} />
+      <TaskDrawer selectedTask={selectedTask} close={() => setSelectedTask(null)} comments={comments} commentText={commentText} setCommentText={setCommentText} addComment={addComment} onUpdateTask={updateTask} onDeleteTask={deleteTask} onUpdateComment={updateComment} onDeleteComment={deleteComment} members={project.members} currentUserId={user?.id} profile={profile} profileImage={profileImage} />
+      <ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} updateProject={updateProject} deleteProject={deleteProject} project={project} members={project.members} onInvite={inviteMember} onRoleChange={updateMemberRole} onRemoveMember={removeMember} canDeleteProject={canDeleteProject} />
       {menu === "top-profile" && <div className="floating-profile"><strong>{profile.name}</strong><span>{profile.email}</span><button onClick={() => { setMenu(""); setPage("Profile"); }}>Manage profile</button><button onClick={signOut}><LogOut size={14} />Sign out</button></div>}
       {toast && <div className="toast"><Check size={16} />{toast}</div>}
     </div>

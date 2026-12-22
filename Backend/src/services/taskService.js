@@ -88,7 +88,8 @@ const createTaskWithNotification = async (data, actorId) =>
 const getTasksByProject = async (projectId) => {
   const result = await query(
     `SELECT t.*, 
-            u.full_name as assignee_name
+            u.full_name as assignee_name,
+            (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id)::int as comment_count
      FROM tasks t
      LEFT JOIN user_profiles u ON t.assignee_id = u.user_id
      WHERE t.project_id = $1
@@ -104,7 +105,8 @@ const getTasksByProject = async (projectId) => {
  const getTaskById = async (id) => {
   const result = await query(
     `SELECT t.*, 
-            u.full_name as assignee_name
+            u.full_name as assignee_name,
+            (SELECT COUNT(*) FROM comments c WHERE c.task_id = t.id)::int as comment_count
      FROM tasks t
      LEFT JOIN user_profiles u ON t.assignee_id = u.user_id
      WHERE t.id = $1`,

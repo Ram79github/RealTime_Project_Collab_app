@@ -1,6 +1,20 @@
 import {query} from '../db/dbConnection.js';
 import { ApiError } from '../utils/api-error.js';
 
+const getProjectMember = async (projectId, memberId) => {
+  const result = await query(
+    `SELECT pm.id, pm.role, pm.joined_at,
+            u.id as user_id, u.email,
+            p.full_name, p.avatar_url
+     FROM project_members pm
+     JOIN users u ON pm.user_id = u.id
+     LEFT JOIN user_profiles p ON u.id = p.user_id
+     WHERE pm.project_id = $1 AND pm.id = $2`,
+    [projectId, memberId],
+  );
+  return result.rows[0];
+};
+
 const addMember = async (projectId, email, role, addedBy) => {
     // 1. Find user by email
   const userResult = await query(`SELECT id FROM users WHERE email = $1`, [email]);
@@ -20,11 +34,11 @@ const addMember = async (projectId, email, role, addedBy) => {
   const result = await query(
     `INSERT INTO project_members (project_id, user_id, role)
      VALUES ($1, $2, $3)
-     RETURNING *`,
+     RETURNING id`,
     [projectId, userId, role]
   );
 
-  return result.rows[0];
+  return getProjectMember(projectId, result.rows[0].id);
 }
 
 
@@ -47,10 +61,10 @@ const updateMemberRole = async (projectId, memberId, role) => {
     `UPDATE project_members
      SET role = $1
      WHERE id = $2 AND project_id = $3
-     RETURNING *`,
+     RETURNING id`,
     [role, memberId, projectId]
   );
-  return result.rows[0];
+  return result.rows[0] ? getProjectMember(projectId, result.rows[0].id) : null;
 };
 const removeMember = async (projectId, memberId) => {
   const result = await query(
