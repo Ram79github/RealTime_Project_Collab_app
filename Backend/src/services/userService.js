@@ -23,13 +23,13 @@ const updateAvatar = async (userId, avatarUrl) => {
   return result.rows[0];
 };
 
-const updateMyProfile = async (userId, fullName) => {
+const updateMyProfile = async (userId, fullName, bio) => {
   const result = await query(
     `UPDATE user_profiles
-     SET full_name = $1, updated_at = NOW()
-     WHERE user_id = $2
+     SET full_name = $1, bio = $2, updated_at = NOW()
+     WHERE user_id = $3
      RETURNING user_id, full_name, avatar_url, bio`,
-    [fullName, userId],
+    [fullName, bio, userId],
   );
 
   return result.rows[0];

@@ -40,6 +40,7 @@ const updateMyProfile = asyncHandler(async (req, res) => {
   const profile = await userService.updateMyProfile(
     req.user.id,
     req.body.full_name.trim(),
+    req.body.bio ?? '',
   );
 
   if (!profile) {
