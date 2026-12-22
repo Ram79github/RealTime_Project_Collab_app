@@ -1,20 +1,28 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { LogOut } from "lucide-react";
+import { LoaderCircle, LogOut } from "lucide-react";
 import { Toaster, toast } from "sonner";
 import { api, clearSession, getToken, setSession, socketUrl, toApiStatus, toUiProject, toUiTask } from "./lib/api.js";
 import { readStorage } from "./lib/storage.js";
-import Dashboard from "./pages/Dashboard.jsx";
-import Board from "./components/board/KanbanBoard.jsx";
-import MyTasks from "./pages/MyTasks.jsx";
-import ActivityPage from "./pages/Activity.jsx";
-import SearchPage from "./pages/Search.jsx";
-import ProfilePage from "./pages/Profile.jsx";
-import AuthPage from "./pages/auth/AuthPage.jsx";
 import Sidebar from "./components/layout/Sidebar.jsx";
 import Topbar from "./components/layout/Topbar.jsx";
-import TaskDrawer from "./components/task/TaskDrawer.jsx";
-import ActionModals from "./components/project/ActionModals.jsx";
+
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const Board = lazy(() => import("./components/board/KanbanBoard.jsx"));
+const MyTasks = lazy(() => import("./pages/MyTasks.jsx"));
+const ActivityPage = lazy(() => import("./pages/Activity.jsx"));
+const SearchPage = lazy(() => import("./pages/Search.jsx"));
+const ProfilePage = lazy(() => import("./pages/Profile.jsx"));
+const AuthPage = lazy(() => import("./pages/auth/AuthPage.jsx"));
+const TaskDrawer = lazy(() => import("./components/task/TaskDrawer.jsx"));
+const ActionModals = lazy(() => import("./components/project/ActionModals.jsx"));
+
+function PageLoading() {
+  return <div className="page-loading" role="status" aria-live="polite">
+    <LoaderCircle size={20} className="loading-spinner" />
+    <span>Loading your workspace...</span>
+  </div>;
+}
 
 const toUiMember = (member) => {
   const person = member.user || {};
@@ -59,6 +67,7 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [comments, setComments] = useState({});
   const commentCountEvents = useRef(new Set());
+  const searchInputRef = useRef(null);
   const [commentText, setCommentText] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
   const [token, setToken] = useState(() => getToken());
@@ -66,6 +75,28 @@ function App() {
   const [user, setUser] = useState(() => readStorage("orbit-user", null));
   const [profile, setProfile] = useState(() => readStorage("orbit-profile", { name: "Team member", email: "", role: "Member" }));
   const [profileImage, setProfileImage] = useState(() => readStorage("orbit-avatar", ""));
+  const [theme, setTheme] = useState(() => {
+    const savedTheme = readStorage("orbit-theme", null);
+    if (savedTheme === "light" || savedTheme === "dark") return savedTheme;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("orbit-theme", JSON.stringify(theme));
+  }, [theme]);
+
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPage("Search");
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   const notify = (message) => toast(message);
 
@@ -301,7 +332,7 @@ function App() {
   };
 
   if (!authenticated) {
-    return <AuthPage onAuthenticated={handleAuthenticated} />;
+    return <Suspense fallback={<PageLoading />}><AuthPage onAuthenticated={handleAuthenticated} /></Suspense>;
   }
 
   const moveTask = async (id, status) => {
@@ -588,20 +619,24 @@ function App() {
       <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} menu={menu} setMenu={setMenu} notify={notify} setModal={setModal} page={page} setPage={setPage} projects={projectsWithStats} activeProject={activeProject} openBoard={openBoard} profile={profile} profileImage={profileImage} myTasksCount={myTasksCount} onSignOut={signOut} />
 
       <main className="main-area">
-        <Topbar page={page} project={project} search={search} setSearch={setSearch} setPage={setPage} unreadCount={unreadCount} onNotificationsClick={showNotifications} menu={menu} setMenu={setMenu} setMobileOpen={setMobileOpen} profile={profile} profileImage={profileImage} />
+        <Topbar page={page} project={project} search={search} setSearch={setSearch} setPage={setPage} unreadCount={unreadCount} onNotificationsClick={showNotifications} menu={menu} setMenu={setMenu} setMobileOpen={setMobileOpen} profile={profile} profileImage={profileImage} theme={theme} onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")} searchInputRef={searchInputRef} />
 
-        {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} firstName={firstName} greeting={greeting} today={today} teamMemberCount={teamMemberCount} loading={workspaceLoading} />}
-        {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={(status = "To do") => { setTaskStatus(status); setModal("task"); }} onSelectTask={openTask} onMoveTask={moveTask} onShare={() => setModal("invite")} onEditProject={() => setModal("edit-project")} canManageProject={canManageProject} loading={workspaceLoading} />}
-        {page === "My tasks" && <MyTasks tasks={filteredTasks.filter((task) => task.assignedToCurrentUser)} onSelectTask={openTask} onOpenBoard={openBoard} />}
-        {page === "Activity" && <ActivityPage activity={activity} tasks={tasks} onSelectTask={openTask} />}
-        {page === "Search" && <SearchPage tasks={filteredTasks} projects={projectsWithStats} query={search} onSelectTask={openTask} onOpenBoard={openBoard} />}
-        {page === "Profile" && <ProfilePage profile={profile} onSaveProfile={saveProfile} profileImage={profileImage} onUploadAvatar={uploadAvatar} />}
+        <Suspense fallback={<PageLoading />}>
+          <div className="page-transition" key={page}>
+            {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} firstName={firstName} greeting={greeting} today={today} teamMemberCount={teamMemberCount} loading={workspaceLoading} />}
+            {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={(status = "To do") => { setTaskStatus(status); setModal("task"); }} onSelectTask={openTask} onMoveTask={moveTask} onShare={() => setModal("invite")} onEditProject={() => setModal("edit-project")} canManageProject={canManageProject} loading={workspaceLoading} />}
+            {page === "My tasks" && <MyTasks tasks={filteredTasks.filter((task) => task.assignedToCurrentUser)} onSelectTask={openTask} onOpenBoard={openBoard} />}
+            {page === "Activity" && <ActivityPage activity={activity} tasks={tasks} onSelectTask={openTask} />}
+            {page === "Search" && <SearchPage tasks={filteredTasks} projects={projectsWithStats} query={search} onSelectTask={openTask} onOpenBoard={openBoard} />}
+            {page === "Profile" && <ProfilePage profile={profile} onSaveProfile={saveProfile} profileImage={profileImage} onUploadAvatar={uploadAvatar} />}
+          </div>
+        </Suspense>
       </main>
 
-      <TaskDrawer selectedTask={selectedTask} close={() => setSelectedTask(null)} comments={comments} commentText={commentText} setCommentText={setCommentText} addComment={addComment} onUpdateTask={updateTask} onDeleteTask={deleteTask} onUpdateComment={updateComment} onDeleteComment={deleteComment} members={project.members} currentUserId={user?.id} profile={profile} profileImage={profileImage} />
-      <ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} updateProject={updateProject} deleteProject={deleteProject} project={project} members={project.members} taskStatus={taskStatus} onInvite={inviteMember} onRoleChange={updateMemberRole} onRemoveMember={removeMember} canDeleteProject={canDeleteProject} />
+      {selectedTask && <Suspense fallback={null}><TaskDrawer selectedTask={selectedTask} close={() => setSelectedTask(null)} comments={comments} commentText={commentText} setCommentText={setCommentText} addComment={addComment} onUpdateTask={updateTask} onDeleteTask={deleteTask} onUpdateComment={updateComment} onDeleteComment={deleteComment} members={project.members} currentUserId={user?.id} profile={profile} profileImage={profileImage} /></Suspense>}
+      {modal && <Suspense fallback={null}><ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} updateProject={updateProject} deleteProject={deleteProject} project={project} members={project.members} taskStatus={taskStatus} onInvite={inviteMember} onRoleChange={updateMemberRole} onRemoveMember={removeMember} canDeleteProject={canDeleteProject} /></Suspense>}
       {menu === "top-profile" && <div className="floating-profile"><strong>{profile.name}</strong><span>{profile.email}</span><button onClick={() => { setMenu(""); setPage("Profile"); }}>Manage profile</button><button onClick={signOut}><LogOut size={14} />Sign out</button></div>}
-      <Toaster position="bottom-right" richColors closeButton />
+      <Toaster position="bottom-right" richColors closeButton theme={theme} />
     </div>
   );
 }

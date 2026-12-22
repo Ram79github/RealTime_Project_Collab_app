@@ -375,3 +375,138 @@ h1,h2,h3,.brand-name{font-family:"Plus Jakarta Sans Variable","Manrope",sans-ser
 .auth-terms{font-size:10px}
 @media(max-width:760px){.auth-page{grid-template-columns:1fr}.auth-brand-panel{min-height:230px;padding:20px 24px}.auth-quote{margin:28px 0 12px}.auth-quote-mark{display:none}.auth-quote h1{font-size:25px;margin:0 0 8px;max-width:400px}.auth-quote>p{font-size:10px;margin-bottom:0}.auth-people{margin-top:13px}.auth-decoration{height:300px;width:300px}.auth-form-panel{padding:34px 22px}.auth-form-wrap{max-width:400px}}
 @media(max-width:600px){.profile-settings{padding:15px}.profile-form{grid-template-columns:1fr}.profile-save-row{align-items:flex-start;gap:10px}.profile-save-row>span{line-height:1.5}.auth-brand-panel{min-height:205px}.auth-quote h1{font-size:22px}.auth-people{font-size:8px}}
+
+.page-transition{animation:page-enter .24s ease both}
+@keyframes page-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.page-loading{align-items:center;color:#8b8d99;display:flex;font-size:12px;gap:9px;justify-content:center;min-height:45vh}
+.loading-spinner{animation:spin .85s linear infinite;color:var(--purple)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.icon-button,.tiny-button,.button,.nav-link,.board-tabs>button,.text-button{transition:background .16s ease,color .16s ease,border-color .16s ease,transform .16s ease}
+.theme-toggle{color:#777985}
+.theme-toggle:hover{background:#f1effe;color:#6554cf}
+.task-card:focus-visible,.project-card:focus-visible,.list-task:focus-visible,.my-task-row:focus-visible{outline:3px solid #a99df4;outline-offset:2px}
+
+:root[data-theme="dark"] .app-shell{--ink:#ececf3;--muted:#a0a1af;--line:#30313c;background:#171820;color:#e8e8f0}
+:root[data-theme="dark"] .main-area{background:#171820}
+:root[data-theme="dark"] .sidebar,
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .workspace-picker,
+:root[data-theme="dark"] .profile-menu,
+:root[data-theme="dark"] .floating-profile,
+:root[data-theme="dark"] .workspace-menu,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .project-card,
+:root[data-theme="dark"] .list-view,
+:root[data-theme="dark"] .list-task,
+:root[data-theme="dark"] .my-task-row,
+:root[data-theme="dark"] .modal,
+:root[data-theme="dark"] .search-result,
+:root[data-theme="dark"] .button-outline{background:#20212b;border-color:#333541;color:#e8e8f0}
+:root[data-theme="dark"] .workspace-picker:hover,
+:root[data-theme="dark"] .profile-menu button:hover,
+:root[data-theme="dark"] .workspace-menu button:hover,
+:root[data-theme="dark"] .floating-profile button:hover,
+:root[data-theme="dark"] .nav-link:hover,
+:root[data-theme="dark"] .list-task:hover,
+:root[data-theme="dark"] .my-task-row:hover,
+:root[data-theme="dark"] .search-result:hover{background:#292a36}
+:root[data-theme="dark"] .nav-link{color:#aaabba}
+:root[data-theme="dark"] .nav-link.active{background:#302d49;color:#b8adff}
+:root[data-theme="dark"] .nav-link.active:hover{background:#393454}
+:root[data-theme="dark"] .nav-label,
+:root[data-theme="dark"] .breadcrumbs,
+:root[data-theme="dark"] .muted,
+:root[data-theme="dark"] .project-card>p,
+:root[data-theme="dark"] .activity-empty,
+:root[data-theme="dark"] .activity-copy p,
+:root[data-theme="dark"] .stat-label,
+:root[data-theme="dark"] .stat-foot,
+:root[data-theme="dark"] .progress-meta,
+:root[data-theme="dark"] .project-card-footer>span,
+:root[data-theme="dark"] .focus-panel p,
+:root[data-theme="dark"] .task-description,
+:root[data-theme="dark"] .task-date,
+:root[data-theme="dark"] .comment-count,
+:root[data-theme="dark"] .list-status,
+:root[data-theme="dark"] .list-date,
+:root[data-theme="dark"] .workspace-copy small,
+:root[data-theme="dark"] .profile-copy small,
+:root[data-theme="dark"] .activity-copy>span,
+:root[data-theme="dark"] .full-activity .activity-copy>span{color:#a5a6b4}
+:root[data-theme="dark"] .breadcrumbs strong,
+:root[data-theme="dark"] .workspace-copy strong,
+:root[data-theme="dark"] .profile-copy strong,
+:root[data-theme="dark"] .stat-value,
+:root[data-theme="dark"] .project-card h3,
+:root[data-theme="dark"] .panel-heading h2,
+:root[data-theme="dark"] .result-heading h2,
+:root[data-theme="dark"] .activity-copy p strong,
+:root[data-theme="dark"] .activity-copy p b,
+:root[data-theme="dark"] .focus-panel h3,
+:root[data-theme="dark"] .column-heading h2,
+:root[data-theme="dark"] .task-card h3,
+:root[data-theme="dark"] .list-task strong,
+:root[data-theme="dark"] .my-task-row strong,
+:root[data-theme="dark"] .search-result strong,
+:root[data-theme="dark"] .timeline-empty h3,
+:root[data-theme="dark"] .empty-state h3{color:#eeeef5}
+:root[data-theme="dark"] .search-trigger,
+:root[data-theme="dark"] .top-search,
+:root[data-theme="dark"] .board-search,
+:root[data-theme="dark"] .filter-wrap,
+:root[data-theme="dark"] .filter-person,
+:root[data-theme="dark"] .sort-button,
+:root[data-theme="dark"] .kanban-column,
+:root[data-theme="dark"] .my-task-header,
+:root[data-theme="dark"] .detail-sidebar,
+:root[data-theme="dark"] .comment-bubble,
+:root[data-theme="dark"] .skeleton{background:#282a35;border-color:#383a47}
+:root[data-theme="dark"] .search-trigger,
+:root[data-theme="dark"] .top-search,
+:root[data-theme="dark"] .top-search input,
+:root[data-theme="dark"] .board-search input,
+:root[data-theme="dark"] .filter-wrap select,
+:root[data-theme="dark"] .filter-person select,
+:root[data-theme="dark"] .sort-button{color:#c6c6d1}
+:root[data-theme="dark"] .top-search kbd,
+:root[data-theme="dark"] kbd{background:#292a35;border-color:#41424e;color:#b0b0bd}
+:root[data-theme="dark"] .task-card,
+:root[data-theme="dark"] .form-stack input,
+:root[data-theme="dark"] .form-stack textarea,
+:root[data-theme="dark"] .form-stack select,
+:root[data-theme="dark"] .detail-sidebar select,
+:root[data-theme="dark"] .task-due-input,
+:root[data-theme="dark"] .task-edit-form input,
+:root[data-theme="dark"] .task-edit-form textarea,
+:root[data-theme="dark"] .comment-edit-form textarea,
+:root[data-theme="dark"] .profile-form input,
+:root[data-theme="dark"] .profile-form textarea,
+:root[data-theme="dark"] .member-management-row select,
+:root[data-theme="dark"] .comment-form{background:#20212b;border-color:#383a47;color:#e8e8f0}
+:root[data-theme="dark"] .task-card:hover{box-shadow:0 7px 20px #0005}
+:root[data-theme="dark"] .task-card-footer,
+:root[data-theme="dark"] .activity-item+.activity-item,
+:root[data-theme="dark"] .list-task,
+:root[data-theme="dark"] .my-task-row,
+:root[data-theme="dark"] .modal-heading,
+:root[data-theme="dark"] .member-management,
+:root[data-theme="dark"] .member-management-row,
+:root[data-theme="dark"] .profile-photo-row,
+:root[data-theme="dark"] .profile-save-row{border-color:#353642}
+:root[data-theme="dark"] .column-count,
+:root[data-theme="dark"] .nav-count,
+:root[data-theme="dark"] .detail-section h3 span,
+:root[data-theme="dark"] .member-management h3 span{background:#373844;color:#c0c0cb}
+:root[data-theme="dark"] .project-empty strong,
+:root[data-theme="dark"] .detail-section h3,
+:root[data-theme="dark"] .modal-heading h2{color:#eeeef5}
+:root[data-theme="dark"] .theme-toggle:hover{background:#37334f;color:#c0b7ff}
+:root[data-theme="dark"] .notification-button i{border-color:#20212b}
+:root[data-theme="dark"] .button-dark{background:#dedaf7;color:#332c56}
+:root[data-theme="dark"] .button-dark:hover{background:#c9c3ed}
+:root[data-theme="dark"] .activity-item:hover,
+:root[data-theme="dark"] .add-task-inline:hover{background:#30313d}
+:root[data-theme="dark"] .skeleton{background-image:linear-gradient(90deg,#282a35 25%,#343642 50%,#282a35 75%)}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
