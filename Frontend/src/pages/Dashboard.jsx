@@ -4,7 +4,8 @@ import { people } from "../data/mockData.js";
 import { Avatar, AvatarStack } from "../components/common/Avatar.jsx";
 import { Button } from "../components/ui/button.jsx";
 
-function Overview({ projects, tasks, activity, onOpenBoard, onCreate, onSelectTask, firstName, greeting, today, teamMemberCount }) {
+function Overview({ projects, tasks, activity, onOpenBoard, onCreate, onSelectTask, firstName, greeting, today, teamMemberCount, loading = false }) {
+  if (loading) return <OverviewSkeleton />;
   const inProgress = tasks.filter((task) => task.status === "In progress").length;
   const complete = tasks.filter((task) => task.status === "Done").length;
   return <div className="page-content overview-page">
@@ -19,6 +20,10 @@ function Overview({ projects, tasks, activity, onOpenBoard, onCreate, onSelectTa
 
 function Stat({ icon, label, value, foot, tint }) {
   return <div className="stat-card"><span className={`stat-icon ${tint}`}>{icon}</span><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-foot">{foot}</span></div>;
+}
+
+function OverviewSkeleton() {
+  return <div className="page-content overview-page"><div className="welcome-row"><div><div className="skeleton skeleton-eyebrow" /><div className="skeleton skeleton-title" /><div className="skeleton skeleton-line" /></div></div><section className="stat-grid">{[1, 2, 3, 4].map((item) => <div className="stat-card skeleton-stat" key={item}><div className="skeleton skeleton-stat-icon" /><div className="skeleton skeleton-stat-label" /><div className="skeleton skeleton-stat-value" /></div>)}</section><div className="overview-grid"><section className="panel projects-panel">{[1, 2, 3].map((item) => <div className="skeleton skeleton-project" key={item} />)}</section><section className="panel activity-panel"><div className="skeleton skeleton-heading" /><div className="skeleton skeleton-line" /><div className="skeleton skeleton-line" /></section></div></div>;
 }
 
 export default Overview;

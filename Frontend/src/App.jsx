@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
-import { Check, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { Toaster, toast } from "sonner";
 import { api, clearSession, getToken, setSession, socketUrl, toApiStatus, toUiProject, toUiTask } from "./lib/api.js";
 import { readStorage } from "./lib/storage.js";
 import Dashboard from "./pages/Dashboard.jsx";
@@ -52,7 +53,8 @@ function App() {
   const [modal, setModal] = useState(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All tasks");
-  const [toast, setToast] = useState("");
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
+  const [taskStatus, setTaskStatus] = useState("To do");
   const [menu, setMenu] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [comments, setComments] = useState({});
@@ -65,11 +67,7 @@ function App() {
   const [profile, setProfile] = useState(() => readStorage("orbit-profile", { name: "Team member", email: "", role: "Member" }));
   const [profileImage, setProfileImage] = useState(() => readStorage("orbit-avatar", ""));
 
-  const notify = (message) => {
-    setToast(message);
-    window.clearTimeout(notify.timeout);
-    notify.timeout = window.setTimeout(() => setToast(""), 3000);
-  };
+  const notify = (message) => toast(message);
 
   const projectsWithStats = useMemo(() => projects.map((item) => {
     const projectTasks = tasks.filter((task) => task.projectId === item.id);
@@ -93,7 +91,7 @@ function App() {
   useEffect(() => {
     if (!authenticated || !token) return undefined;
     let active = true;
-    setToast("");
+    setWorkspaceLoading(true);
 
     const loadWorkspace = async () => {
       try {
@@ -133,8 +131,10 @@ function App() {
           setAuthenticated(false);
           setUser(null);
         } else {
-          setToast(`Unable to load your workspace: ${error.message}`);
+          toast.error(`Unable to load your workspace: ${error.message}`);
         }
+      } finally {
+        if (active) setWorkspaceLoading(false);
       }
     };
 
@@ -590,8 +590,8 @@ function App() {
       <main className="main-area">
         <Topbar page={page} project={project} search={search} setSearch={setSearch} setPage={setPage} unreadCount={unreadCount} onNotificationsClick={showNotifications} menu={menu} setMenu={setMenu} setMobileOpen={setMobileOpen} profile={profile} profileImage={profileImage} />
 
-        {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} firstName={firstName} greeting={greeting} today={today} teamMemberCount={teamMemberCount} />}
-        {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={() => setModal("task")} onSelectTask={openTask} onMoveTask={moveTask} onShare={() => setModal("invite")} onEditProject={() => setModal("edit-project")} canManageProject={canManageProject} />}
+        {page === "Overview" && <Dashboard projects={projectsWithStats} tasks={tasks} activity={activity} onOpenBoard={openBoard} onCreate={() => setModal("project")} onSelectTask={openTask} firstName={firstName} greeting={greeting} today={today} teamMemberCount={teamMemberCount} loading={workspaceLoading} />}
+        {page === "Board" && <Board project={project} tasks={projectTasks} search={search} setSearch={setSearch} filter={filter} setFilter={setFilter} onAdd={(status = "To do") => { setTaskStatus(status); setModal("task"); }} onSelectTask={openTask} onMoveTask={moveTask} onShare={() => setModal("invite")} onEditProject={() => setModal("edit-project")} canManageProject={canManageProject} loading={workspaceLoading} />}
         {page === "My tasks" && <MyTasks tasks={filteredTasks.filter((task) => task.assignedToCurrentUser)} onSelectTask={openTask} onOpenBoard={openBoard} />}
         {page === "Activity" && <ActivityPage activity={activity} tasks={tasks} onSelectTask={openTask} />}
         {page === "Search" && <SearchPage tasks={filteredTasks} projects={projectsWithStats} query={search} onSelectTask={openTask} onOpenBoard={openBoard} />}
@@ -599,9 +599,9 @@ function App() {
       </main>
 
       <TaskDrawer selectedTask={selectedTask} close={() => setSelectedTask(null)} comments={comments} commentText={commentText} setCommentText={setCommentText} addComment={addComment} onUpdateTask={updateTask} onDeleteTask={deleteTask} onUpdateComment={updateComment} onDeleteComment={deleteComment} members={project.members} currentUserId={user?.id} profile={profile} profileImage={profileImage} />
-      <ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} updateProject={updateProject} deleteProject={deleteProject} project={project} members={project.members} onInvite={inviteMember} onRoleChange={updateMemberRole} onRemoveMember={removeMember} canDeleteProject={canDeleteProject} />
+      <ActionModals modal={modal} setModal={setModal} addTask={addTask} addProject={addProject} updateProject={updateProject} deleteProject={deleteProject} project={project} members={project.members} taskStatus={taskStatus} onInvite={inviteMember} onRoleChange={updateMemberRole} onRemoveMember={removeMember} canDeleteProject={canDeleteProject} />
       {menu === "top-profile" && <div className="floating-profile"><strong>{profile.name}</strong><span>{profile.email}</span><button onClick={() => { setMenu(""); setPage("Profile"); }}>Manage profile</button><button onClick={signOut}><LogOut size={14} />Sign out</button></div>}
-      {toast && <div className="toast"><Check size={16} />{toast}</div>}
+      <Toaster position="bottom-right" richColors closeButton />
     </div>
   );
 }
